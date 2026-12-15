@@ -1,11 +1,14 @@
 
 package com.eyescroll.app
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,7 +25,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -31,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleOwner
 import com.eyescroll.app.ui.theme.MEyeScrollTheme
 
 private val BackgroundColor = Color(0xFF10131A)
@@ -49,25 +51,83 @@ private val SuccessColor = Color(0xFF55D6A5)
 private val MutedColor = Color(0xFF9AA3B5)
 
 class MainActivity : ComponentActivity() {
+
+    private var cameraActive by mutableStateOf(false)
+
+    private var cameraStatus by mutableStateOf(
+        "Camera is not connected yet."
+    )
+
+    private lateinit var cameraPermissionLauncher:
+        ActivityResultLauncher<String>
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         enableEdgeToEdge()
 
-        setContent {
-            MEyeScrollTheme {
-                EyeScrollApp()
+        // Request camera permission when needed.
+        cameraPermissionLauncher = registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+
+            if (granted) {
+                cameraActive = true
+                cameraStatus = "Permission granted. Opening camera..."
+            } else {
+                cameraActive = false
+                cameraStatus = "Camera permission was denied."
             }
         }
+
+        setContent {
+            MEyeScrollTheme {
+                EyeScrollApp(
+                    lifecycleOwner = this@MainActivity,
+                    cameraActive = cameraActive,
+                    cameraStatus = cameraStatus,
+                    onStartCamera = { startCamera() },
+                    onStopCamera = { stopCamera() }
+                )
+            }
+        }
+    }
+
+    private fun startCamera() {
+
+        val permissionGranted =
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.CAMERA
+            ) == PackageManager.PERMISSION_GRANTED
+
+        if (permissionGranted) {
+
+            cameraActive = true
+            cameraStatus = "Opening front camera..."
+
+        } else {
+
+            cameraPermissionLauncher.launch(
+                Manifest.permission.CAMERA
+            )
+        }
+    }
+
+    private fun stopCamera() {
+        cameraActive = false
+        cameraStatus = "Camera stopped."
     }
 }
 
 @Composable
-fun EyeScrollApp() {
-    var demoActive by remember { mutableStateOf(false) }
-    var statusMessage by remember {
-        mutableStateOf("Camera is not connected yet.")
-    }
+fun EyeScrollApp(
+    lifecycleOwner: LifecycleOwner?,
+    cameraActive: Boolean,
+    cameraStatus: String,
+    onStartCamera: () -> Unit,
+    onStopCamera: () -> Unit
+) {
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -106,7 +166,7 @@ fun EyeScrollApp() {
                 }
 
                 Text(
-                    text = "v0.1.0",
+                    text = "v0.3.0",
                     color = AccentColor,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
@@ -174,8 +234,16 @@ fun EyeScrollApp() {
                     ) {
                         StatusRow(
                             title = "Camera",
-                            value = "Not connected",
-                            valueColor = MutedColor
+                            value = if (cameraActive) {
+                                "Opening / Active"
+                            } else {
+                                "Not connected"
+                            },
+                            valueColor = if (cameraActive) {
+                                SuccessColor
+                            } else {
+                                MutedColor
+                            }
                         )
 
                         StatusRow(
@@ -192,27 +260,34 @@ fun EyeScrollApp() {
 
                         StatusRow(
                             title = "Controller",
-                            value = if (demoActive) "UI test active" else "Inactive",
-                            valueColor = if (demoActive) SuccessColor else MutedColor
+                            value = if (cameraActive) {
+                                "Camera started"
+                            } else {
+                                "Inactive"
+                            },
+                            valueColor = if (cameraActive) {
+                                SuccessColor
+                            } else {
+                                MutedColor
+                            }
                         )
                     }
                 }
             }
 
-            // Main controls
+            // Camera controls
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                SectionTitle("CONTROLS")
+
+                SectionTitle("CAMERA CONTROLS")
 
                 Button(
                     onClick = {
-                        demoActive = !demoActive
-
-                        statusMessage = if (demoActive) {
-                            "UI test active. Camera tracking is not implemented yet."
+                        if (cameraActive) {
+                            onStopCamera()
                         } else {
-                            "UI test stopped. Camera is not connected."
+                            onStartCamera()
                         }
                     },
                     modifier = Modifier
@@ -220,38 +295,65 @@ fun EyeScrollApp() {
                         .height(54.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AccentColor,
+                        containerColor = if (cameraActive) {
+                            Color(0xFFD96B6B)
+                        } else {
+                            AccentColor
+                        },
                         contentColor = Color(0xFF10131A)
                     )
                 ) {
                     Text(
-                        text = if (demoActive) "STOP UI TEST" else "TEST CONTROLS",
+                        text = if (cameraActive) {
+                            "STOP CAMERA"
+                        } else {
+                            "START CAMERA"
+                        },
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
                     )
                 }
 
-                OutlinedButton(
-                    onClick = {
-                        statusMessage =
-                            "Calibration will be implemented in a future phase."
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text(
-                        text = "CALIBRATION",
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
                 Text(
-                    text = statusMessage,
+                    text = cameraStatus,
                     color = MutedColor,
                     fontSize = 12.sp
                 )
+
+                OutlinedButton(
+                    onClick = {},
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    enabled = false
+                ) {
+                    Text("CALIBRATION (COMING SOON)")
+                }
+            }
+
+            // Live camera preview
+            if (cameraActive && lifecycleOwner != null) {
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    SectionTitle("LIVE CAMERA PREVIEW")
+
+                    CameraPreview(
+                        lifecycleOwner = lifecycleOwner,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(280.dp)
+                    )
+
+                    Text(
+                        text = "Front camera preview. Eye detection " +
+                                "will be added in the next phase.",
+                        color = MutedColor,
+                        fontSize = 12.sp
+                    )
+                }
             }
 
             // Gesture configuration
@@ -285,7 +387,6 @@ fun EyeScrollApp() {
                 )
             }
 
-            // Footer
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
@@ -393,7 +494,13 @@ fun GestureCard(
 fun EyeScrollPreview() {
     MEyeScrollTheme {
         Surface {
-            EyeScrollApp()
+            EyeScrollApp(
+                lifecycleOwner = null,
+                cameraActive = false,
+                cameraStatus = "Camera is not connected yet.",
+                onStartCamera = {},
+                onStopCamera = {}
+            )
         }
     }
 }
