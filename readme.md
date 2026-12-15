@@ -36,13 +36,13 @@ Build a mobile application that allows users to:
 
 ## 🚀 Current Development Status
 
-**Version:** 0.1.0
+**Version:** 0.2.0
 
 - [x] Initial Android project created.
 - [x] Kotlin and Jetpack Compose configured.
 - [x] Gradle build environment configured.
 - [x] Initial debug APK generated.
-- [ ] Custom EyeScroll home screen.
+- [x] Custom EyeScroll home screen.
 - [ ] Camera integration.
 - [ ] Face and iris landmark detection.
 - [ ] Gaze direction recognition.
